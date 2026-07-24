@@ -1,0 +1,16 @@
+# SLURM job logs
+slurm-*.out
+
+# Experiment result files
+results/
+
+.DS_Store
+
+# Large dataset files (>100MB)
+data/real_world/deezer_europe/attributes.txt
+data/real_world/github_social/attributes.txt
+data/real_world/coauthor_cs/attributes.txt
+data/real_world/coauthor_phy/attributes.txt
+data/real_world/pubmed/attributes.txt
+data/real_world/ogbn_arxiv/attributes.txt
+
