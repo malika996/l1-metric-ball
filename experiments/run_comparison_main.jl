@@ -4,13 +4,13 @@
     L1Pg0Dyn and L1PgDyn are the methods reported as "MB" and "MB-Struct" in the paper
 
     Overview:
-      FD        : label-free ell_2 flow diffusion, single seed, no hyperparameters.
-      CLF       : classifier-only cluster (hard threshold at 0.5), no hyperparameters.
+      FD        : label-free ell_2 flow diffusion, single seed; hyperparameters fixed as in Back de Luca et al.
+      CLF       : classifier-only cluster, hard threshold at 0.5; fixed as in Back de Luca et al.
       LFDp      : ell_2 WFD with "paper" (1-or-eps) hard-label weights (ell_2-Hard), eps fixed, theta tuned.
       LFDpP     : ell_2 WFD with probability-prior weights (ell_2-Prob), eps fixed, theta tuned.
       L1Pg0Dyn  : ell_1 metric-ball diffusion, probability-prior cost only (no structural factor), eps fixed, beta tuned, using l1_metric_clustering_dynamic. 
       This is the paper's "MB"
-      L1PgDyn   : ell_1 metric-ball diffusion, probability-prior cost * structural (Jaccard-replacement) factor, eps/mu/alpha fixed, beta tuned, using l1_metric_clustering_dynamic.
+      L1PgDyn   : ell_1 metric-ball diffusion, probability-prior cost * structural (FD-derived) factor, eps/mu/alpha fixed, beta tuned, using l1_metric_clustering_dynamic.
                 This is the paper's "MB-Struct"
 """
 
@@ -116,7 +116,7 @@ RTW_paperw   = zeros(nt, num_trials)
 RTW_lfdpp    = zeros(nt, num_trials)
 RTW_ourprob  = zeros(nt, num_trials)
 RTW_l1base   = zeros(nt, num_trials)
-RTW_l1jacfac = zeros(nt, num_trials)
+RTW_structural = zeros(nt, num_trials)
 RTW_l1prod   = zeros(nt, num_trials)
 RTW_sources  = zeros(nt, num_trials)
 
@@ -131,7 +131,7 @@ RTW_paperw_eps    = fill(NaN, nt, num_trials, length(lfd_eps_vals))
 RTW_lfdpp_eps     = fill(NaN, nt, num_trials, length(lfd_eps_vals))
 RTW_sources_theta = fill(NaN, nt, num_trials, length(lfd_theta_mults))
 RTW_l1base_eb     = fill(NaN, nt, num_trials, n_l1_eps, n_l1_beta)
-RTW_l1jacfac_ma   = fill(NaN, nt, num_trials, n_l1_mu, n_l1_alpha)
+RTW_structural_ma   = fill(NaN, nt, num_trials, n_l1_mu, n_l1_alpha)
 RTW_l1prod_ebma   = fill(NaN, nt, num_trials, n_l1_eps, n_l1_beta, n_l1_mu, n_l1_alpha)
 
 HP_LFDp_eps  = zeros(nt, num_trials); HP_LFDp_theta  = zeros(nt, num_trials)
@@ -170,7 +170,6 @@ for (ci, c) in enumerate(targets)
         x_FD = y_prob_FD
         RT_PRE_fdnorm[ci, j] = time() - tw0
 
-        # Pseudo-labels
         tw0 = time()
         k_pseudo = min(num_pseudo, length(x_init))
         pos_ids = partialsortperm(x_init, 1:k_pseudo, rev=true)
@@ -221,7 +220,7 @@ for (ci, c) in enumerate(targets)
         # per-trial precomputes (computed once, reused across the sweeps) 
 
         tw0 = time()
-        wij_weights = weights_instead_of_jaccard(G, x_FD)
+        g_weights = fd_min_weights(G, x_FD)
         RTW_wij[ci, j] = time() - tw0
 
         @assert lfd_eps_vals == l1_eps_vals "lfd_eps_vals must equal l1_eps_vals to share our_prob weights"
@@ -251,15 +250,15 @@ for (ci, c) in enumerate(targets)
             rtw_sources += dt
         end
 
-        jac_factor_by_ma = Matrix{Vector{Vector{Float64}}}(undef, n_l1_mu, n_l1_alpha)
-        rtw_l1jacfac = 0.0
+        structural_costs_by_ma = Matrix{Vector{Vector{Float64}}}(undef, n_l1_mu, n_l1_alpha)
+        rtw_structural = 0.0
         for (mi, mu_l1) in enumerate(l1_mu_vals)
             for (ai, alpha_l1) in enumerate(l1_alpha_vals)
                 tw0 = time()
-                jac_factor_by_ma[mi, ai] = jaccard_only_costs(G, wij_weights, alpha_l1, mu_l1)
+                structural_costs_by_ma[mi, ai] = structural_only_costs(G, g_weights, alpha_l1, mu_l1)
                 dt = time() - tw0
-                RTW_l1jacfac_ma[ci, j, mi, ai] = dt
-                rtw_l1jacfac += dt
+                RTW_structural_ma[ci, j, mi, ai] = dt
+                rtw_structural += dt
             end
         end
 
@@ -356,7 +355,7 @@ for (ci, c) in enumerate(targets)
                     for (ai, alpha_l1) in enumerate(l1_alpha_vals)
                         tw0 = time()
                         transport_costs = multiply_weights(transport_costs_orig,
-                                                           jac_factor_by_ma[mi, ai])
+                                                           structural_costs_by_ma[mi, ai])
                         dt = time() - tw0
                         RTW_l1prod_ebma[ci, j, ei, bi, mi, ai] = dt
                         rtw_l1prod += dt
@@ -391,7 +390,7 @@ for (ci, c) in enumerate(targets)
         RTW_ourprob[ci, j]  = rtw_ourprob
         RTW_lfdpp[ci, j]    = rtw_ourprob
         RTW_l1base[ci, j]   = rtw_l1base
-        RTW_l1jacfac[ci, j] = rtw_l1jacfac
+        RTW_structural[ci, j] = rtw_structural
         RTW_l1prod[ci, j]   = rtw_l1prod
         RTW_sources[ci, j]  = rtw_sources
 
@@ -431,7 +430,7 @@ class_ids_kept, class_means, class_medians, class_rt_means =
 
 print_summary_tables(method_keys, class_ids_kept, class_means, class_medians, class_rt_means;
                       width=9,
-                      runtime_caption="(excludes all RTW_* weight / transport-cost build time and other preprocessing tables below)")
+                      runtime_caption="(see .h5 output for full info)")
 
 
 if !isempty(output)
@@ -484,7 +483,7 @@ if !isempty(output)
         write(h5file, "results/RTW_lfdpp",    RTW_lfdpp)
         write(h5file, "results/RTW_ourprob",  RTW_ourprob)
         write(h5file, "results/RTW_l1base",   RTW_l1base)
-        write(h5file, "results/RTW_l1jacfac", RTW_l1jacfac)
+        write(h5file, "results/RTW_l1jacfac", RTW_structural)
         write(h5file, "results/RTW_l1prod",   RTW_l1prod)
         write(h5file, "results/RTW_sources",  RTW_sources)
 
@@ -498,7 +497,7 @@ if !isempty(output)
         write(h5file, "results/RTW_lfdpp_eps",     RTW_lfdpp_eps)
         write(h5file, "results/RTW_sources_theta", RTW_sources_theta)
         write(h5file, "results/RTW_l1base_eb",     RTW_l1base_eb)
-        write(h5file, "results/RTW_l1jacfac_ma",   RTW_l1jacfac_ma)
+        write(h5file, "results/RTW_l1jacfac_ma",   RTW_structural_ma)
         write(h5file, "results/RTW_l1prod_ebma",   RTW_l1prod_ebma)
 
         for kkey in method_keys

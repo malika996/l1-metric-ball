@@ -1,11 +1,10 @@
 """
-    edge_weight_builders.jl
+edge_weight_builders.jl
 
 Shared edge-weight (\ell_2), SLQ, and edge-cost (\ell_1) builder functions, used across every driver script. 
 """
 
 # Edge-weight builders
-
 function lfd_paper_weights(G::AdjacencyList, y_pred::Vector, eps_lfd::Float64)
     weights = Vector{Vector{Float64}}(undef, G.nv)
     @inbounds for i in 1:G.nv
@@ -35,15 +34,15 @@ function lfd_our_prob_weights(G::AdjacencyList, y_prob::Vector, eps_lfd::Float64
     return weights
 end
 
-# Structural edge weight: min(x[u], x[v])
-function weights_instead_of_jaccard(G::AdjacencyList, x::AbstractVector{<:Real})
+# Structural edge weight, derived from the FD potential: g_uv = min(x_FD[u], x_FD[v])
+function fd_min_weights(G::AdjacencyList, x_fd::AbstractVector{<:Real})
     weights = Vector{Vector{Float64}}(undef, G.nv)
     @inbounds for i in 1:G.nv
         nbrs = G.neighbors[i]
         w = Vector{Float64}(undef, length(nbrs))
-        xi = Float64(x[i])
+        xi = Float64(x_fd[i])
         for j in eachindex(nbrs)
-            s = min(xi, Float64(x[nbrs[j]]))
+            s = min(xi, Float64(x_fd[nbrs[j]]))
             w[j] = s < 0.0 ? 0.0 : (s > 1.0 ? 1.0 : s)   # clamp(s, 0, 1)
         end
         weights[i] = w
@@ -89,9 +88,9 @@ function beta_costs(G::AdjacencyList, weights::Vector{Vector{Float64}},
     return costs
 end
 
-# Structural-only factor: c_uv = (mu + J(u,v))^(-alpha)
-function jaccard_only_costs(G::AdjacencyList,
-                            jaccard::Vector{Vector{Float64}},
+# Structural-only factor: c_uv = (mu + g(u,v))^(-alpha)
+function structural_only_costs(G::AdjacencyList,
+                            g_weights::Vector{Vector{Float64}},
                             alpha::Float64,
                             mu::Float64)
     @assert alpha >= 0 "alpha must be nonnegative"
@@ -99,20 +98,20 @@ function jaccard_only_costs(G::AdjacencyList,
 
     costs = Vector{Vector{Float64}}(undef, G.nv)
     @inbounds for i in 1:G.nv
-        ji = jaccard[i]
-        m = length(ji)
+        gi = g_weights[i]
+        m = length(gi)
         c = Vector{Float64}(undef, m)
         for j in 1:m
-            J_uv = ji[j]
-            @assert 0.0 <= J_uv <= 1.0 "structural weight must be in [0,1]"
-            c[j] = (mu + J_uv)^(-alpha)
+            g_uv = gi[j]
+            @assert 0.0 <= g_uv <= 1.0 "structural weight must be in [0,1]"
+            c[j] = (mu + g_uv)^(-alpha)
         end
         costs[i] = c
     end
     return costs
 end
 
-# Convert this file's jagged (Vector{Vector{Float64}}) weight tensor, aligned with G.neighbors[i][j], into the SparseMatrixCSC that SLQ.graph expects
+# Builds a SparseMatrixCSC from this file's jagged (Vector{Vector{Float64}}) weight tensor, aligned with G.neighbors[i][j], and wraps it as the SLQ.graph object the SLQ solver expects.
 # Assumes the underlying graph/weight tensor is symmetric
 function adjlist_weights_to_slq_graph(G::AdjacencyList, weights::Vector{Vector{Float64}})
     I = Int[]; J = Int[]; V = Float64[]

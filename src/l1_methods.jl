@@ -110,6 +110,10 @@ Run multi-source Dijkstra until the first complete distance group satisfying
 
 has been settled.
 
+`seeds` must already contain unique node indices; this function does not
+deduplicate them (the only caller, `l1_metric_clustering_dynamic`, does
+so before calling in).
+
 Distances within `tol` of the first distance in a group are treated as tied.
 
 Returns:
@@ -133,8 +137,7 @@ function multi_source_dijkstra_dynamic(
     tol >= 0.0 ||
         throw(ArgumentError("tol must be nonnegative."))
 
-    unique_seeds = seeds
-    isempty(unique_seeds) &&
+    isempty(seeds) &&
         throw(ArgumentError("At least one seed is required."))
 
     n = G.nv
@@ -144,7 +147,7 @@ function multi_source_dijkstra_dynamic(
 
     heap = MinHeap()
 
-    for s in unique_seeds
+    for s in seeds
         1 <= s <= n ||
             throw(ArgumentError("Seed $s is outside the range 1:$n."))
 
@@ -225,7 +228,7 @@ end
 Compute the dynamically stopped l1 metric-ball cluster (Algorithm 1).
 
 Sets the source mass to `theta = k_hat + 0.5` (the offset keeps theta strictly between integer vertex counts, selecting the smallest
-maximizing breakpoint by convention) and runs `multi_source_dijkstra_dynamic` until the boundary distance group is settled. No post-processing sort or breakpoint scan is needed: the
+maximizing breakpoint by convention) and runs multi_source_dijkstra_dynamic until the boundary distance group is settled. No post-processing sort or breakpoint scan is needed: the
 strict metric ball is read directly off the settled order.
 """
 function l1_metric_clustering_dynamic(

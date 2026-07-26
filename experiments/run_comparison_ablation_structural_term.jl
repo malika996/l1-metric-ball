@@ -4,12 +4,12 @@
 Ablation study: effect of the structural term
 
 Reported methods:
-  FD          : label-free ℓ2 flow diffusion reference, single seed, no HPs.
-  CLF         : classifier-only reference, thresholded at probability 0.5.
-  LFDp_Unw    : \ell_2 WFD, multi-seed, run on the unweighted graph. Tuned over theta_mult only. Matches "\ell_2-Uni".
+  FD          : label-free \ell_2 flow diffusion from a single seed; hyperparameters fixed as in Back de Luca et al.
+  CLF         : classifier-only reference, thresholded at probability 0.5; fixed as in Back de Luca et al.
+  LFDp_Unw    : \ell_2 WFD, multi-seed, run on the unweighted graph. Matches "\ell_2-Uni".
   LFDp_Geom   : \ell_2 WFD, multi-seed, using the raw structural score w_uv = min(x_FD[u], x_FD[v]) directly as the edge weight.
                Matches "\ell_2-Struct".
-  L1_Unw_Dyn  : \ell_1 metric-ball diffusion (dynamic stopping), using edge_weight_z directly as cost. Hyperparameter-free. Matches "MB-Uni"
+  L1_Unw_Dyn  : \ell_1 metric-ball diffusion (dynamic stopping), using edge_weight_z directly as cost. Matches "MB-Uni"
   L1_Geom_Dyn : \ell_1 metric-ball diffusion (dynamic stopping), using only the structural factor c_uv = (mu + J(u,v))^(-alpha) as cost.
                 Matches "MB-Uni-Struct".
 
@@ -98,7 +98,7 @@ RT_LFDp_Geom_all   = fill(NaN, nt, num_trials, length(lfd_theta_mults))
 RT_L1_Geom_Dyn_all = fill(NaN, nt, num_trials, n_l1_mu, n_l1_alpha)
 
 RTW_wij       = zeros(nt, num_trials)
-RTW_l1jacfac_ma = fill(NaN, nt, num_trials, n_l1_mu, n_l1_alpha)
+RTW_structural_ma = fill(NaN, nt, num_trials, n_l1_mu, n_l1_alpha)
 
 VALID = falses(nt, num_trials)
 RT_FD_source      = zeros(nt, num_trials)
@@ -108,7 +108,7 @@ RT_PRE_multiseed  = zeros(nt, num_trials)
 
 RTW_sources_theta = fill(NaN, nt, num_trials, length(lfd_theta_mults))
 RTW_sources     = zeros(nt, num_trials)
-RTW_l1jacfac    = zeros(nt, num_trials)
+RTW_structural    = zeros(nt, num_trials)
 
 HP_LFDp_Unw_theta  = zeros(nt, num_trials)
 HP_LFDp_Geom_theta = zeros(nt, num_trials)
@@ -144,7 +144,7 @@ for (ci, c) in enumerate(targets)
         x_FD = y_prob_FD
         RT_PRE_fdnorm[ci, j] = time() - tw0
 
-        # Pseudo-labels, needed only to train CLF (reference-only)
+        
         tw0 = time()
         k_pseudo = min(num_pseudo, length(x_init))
         pos_ids = partialsortperm(x_init, 1:k_pseudo, rev=true)
@@ -190,7 +190,7 @@ for (ci, c) in enumerate(targets)
 
         # Precomputes shared across the ablation methods
         tw0 = time()
-        wij_weights = weights_instead_of_jaccard(G, x_FD)
+        g_weights = fd_min_weights(G, x_FD)
         RTW_wij[ci, j] = time() - tw0
 
         sources_by_theta = Vector{Vector{Float64}}(undef, length(lfd_theta_mults))
@@ -234,7 +234,7 @@ for (ci, c) in enumerate(targets)
         RT_LFDp_Unw[ci, j]  = rt_lu_sum / n_l2_combos
         HP_LFDp_Unw_theta[ci, j]  = best_lu_th
 
-        # LFDp_Geom: theta sweep, weights = wij_weights directly
+        # LFDp_Geom: theta sweep, weights = g_weights directly
         best_lg_f1 = 0.0; best_lg_th = 0.0
         rt_lg_sum = 0.0
 
@@ -243,7 +243,7 @@ for (ci, c) in enumerate(targets)
 
             t0 = time()
             x_run = WFD(G, copy(source_lfd), sink_degree,
-                        weights=wij_weights, max_iters=100, epsilon=1.0e-4, rng = seed_rng)
+                        weights=g_weights, max_iters=100, epsilon=1.0e-4, rng = seed_rng)
             C_run, _ = sweepcut(G, x_run, edge_weight_z, min_size=min_output_size)
             dt = time() - t0; rt_lg_sum += dt
             RT_LFDp_Geom_all[ci, j, ti] = dt
@@ -267,15 +267,15 @@ for (ci, c) in enumerate(targets)
         # L1_Geom_Dyn: structural-only cost, mu x alpha sweep
         best_lgd_f1 = 0.0; bst_lgd_m = 0.0; bst_lgd_a = 0.0
         rt_lgd_sum = 0.0
-        rtw_l1jacfac_sum = 0.0
+        rtw_structural_sum = 0.0
 
         for (mi, mu_l1) in enumerate(l1_mu_vals)
             for (ai, alpha_l1) in enumerate(l1_alpha_vals)
                 tw0 = time()
-                structural_costs = jaccard_only_costs(G, wij_weights, alpha_l1, mu_l1)
+                structural_costs = structural_only_costs(G, g_weights, alpha_l1, mu_l1)
                 dt = time() - tw0
-                RTW_l1jacfac_ma[ci, j, mi, ai] = dt
-                rtw_l1jacfac_sum += dt
+                RTW_structural_ma[ci, j, mi, ai] = dt
+                rtw_structural_sum += dt
 
                 t0 = time()
                 C_lgd = l1_metric_clustering_dynamic(G, multi_seeds, structural_costs, k)
@@ -289,7 +289,7 @@ for (ci, c) in enumerate(targets)
                 end
             end
         end
-        RTW_l1jacfac[ci, j] = rtw_l1jacfac_sum
+        RTW_structural[ci, j] = rtw_structural_sum
 
         F1_L1_Geom_Dyn[ci, j] = best_lgd_f1
         RT_L1_Geom_Dyn[ci, j] = rt_lgd_sum / n_l1_geom_combos
@@ -332,7 +332,7 @@ class_ids_kept, class_means, class_medians, class_rt_means =
 
 print_summary_tables(method_keys, class_ids_kept, class_means, class_medians, class_rt_means;
                       width=11,
-                      runtime_caption="(excludes all RTW_* weight / transport-cost build time)")
+                      runtime_caption="(see .h5 output for full info)")
 
 
 if !isempty(output)
@@ -376,8 +376,8 @@ if !isempty(output)
         write(h5file, "results/RT_L1_Geom_Dyn_all", RT_L1_Geom_Dyn_all)
 
         write(h5file, "results/RTW_wij",         RTW_wij)
-        write(h5file, "results/RTW_l1jacfac_ma",  RTW_l1jacfac_ma)
-        write(h5file, "results/RTW_l1jacfac",     RTW_l1jacfac)
+        write(h5file, "results/RTW_l1jacfac_ma",  RTW_structural_ma)
+        write(h5file, "results/RTW_l1jacfac",     RTW_structural)
         write(h5file, "results/RTW_sources_theta", RTW_sources_theta)
         write(h5file, "results/RTW_sources",       RTW_sources)
 

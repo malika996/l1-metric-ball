@@ -1,8 +1,7 @@
 """
-    common_setup.jl
+common_setup.jl
 
-Shared setup and reporting utilities used by every run_comparison_*.jl
-script. 
+Shared setup and reporting utilities used by every run_comparison_*.jl script. 
 """
 
 using ArgParse
@@ -116,8 +115,8 @@ function class_seed_pool(G, ll, labels_gt, c, num_trials)
 end
 
 
-# Per-class mean/median F1 and mean runtime, over trials with VALID[ci,j]==true.
-# Returns (class_ids_kept, class_means, class_medians, class_rt_means).
+# Per-class mean/median F1 and mean runtime, over trials with VALID[ci,j]==true
+# Returns (class_ids_kept, class_means, class_medians, class_rt_means)
 function compute_class_summaries(method_keys, method_mat, rt_mat, targets, VALID, num_trials)
     class_means    = Dict(k => Float64[] for k in method_keys)
     class_medians  = Dict(k => Float64[] for k in method_keys)
@@ -140,9 +139,7 @@ function compute_class_summaries(method_keys, method_mat, rt_mat, targets, VALID
 end
 
 
-# Prints the MEAN F1 / MEDIAN F1 / MEAN RUNTIME tables. width and
-# runtime_caption vary by script (kept as params to preserve exact
-# original per-script console output).
+# Prints the MEAN F1 / MEDIAN F1 / MEAN RUNTIME tables.
 function print_summary_tables(method_keys, class_ids_kept, class_means, class_medians,
                                class_rt_means; width::Int=9, runtime_caption::String="")
     hdr_fmt = Printf.Format("%$(width)s")

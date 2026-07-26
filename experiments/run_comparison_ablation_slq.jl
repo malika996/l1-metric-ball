@@ -2,8 +2,8 @@
     run_comparison_ablation_slq.jl (FD, CLF, SLQ-Unweighted, SLQ-Weighted)
 
     Reported methods:
-      FD           : label-free ell_2 flow diffusion, single seed, no hyperparameters.
-      CLF          : classifier-only cluster (hard threshold at 0.5), no hyperparameters.
+      FD           : label-free ell_2 flow diffusion, single seed; hyperparameters fixed as in Back de Luca et al.
+      CLF          : classifier-only cluster, hard threshold at 0.5; fixed as in Back de Luca et al.
       SLQ-Unw      : strongly local p-norm-cut diffusion (Liu & Gleich, 2020), run on the UNWEIGHTED graph
       SLQ-Weighted : same SLQ solver, run on a probability-prior weighted graph derived from a locally-trained classifier (w_hat_uv = eps + (1-eps)*p_u*p_v).
 """
@@ -344,7 +344,7 @@ end
 
 print_summary_tables(method_keys, class_ids_kept, class_means, class_medians, class_rt_means;
                       width=13,
-                      runtime_caption="(excludes all RTW_* weight / graph-build time and other preprocessing)")
+                      runtime_caption="(see .h5 output for full info)")
 
 
 iheader = "Class | SLQ-Unw cap% SLQ-Weighted cap%"

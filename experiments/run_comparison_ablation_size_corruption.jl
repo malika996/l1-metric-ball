@@ -6,18 +6,15 @@
     Both are clamped: k_hat in [1, n]; vol_hat in [1.0, vol(G)].
     The sweep covers 5/10/15/20/25% under- and over-estimation.
 
-    FD and CLF have no hyperparameters and no size estimate; computed once
-    per trial, constant across the gamma sweep.
+    FD and CLF use hyperparameters fixed as in Back de Luca et al.;computed once per trial, constant across the gamma sweep.
 
-    LFDp: ell_2-Hard, fixed eps/theta_mult, driven by the corrupted volume
-    estimate vol_hat.
+    LFDp: ell_2-Hard, fixed eps/theta_mult, driven by the corrupted volume estimate vol_hat.
 
     L1Pg0Dyn / L1PgDyn: ell_1 metric-ball diffusion with dynamic-stopping search (l1_metric_clustering_dynamic), driven by the corrupted node-count
-    estimate k_hat. L1Pg0Dyn uses the probability-only cost; L1PgDyn adds the structural (Jaccard-replacement) factor. 
+    estimate k_hat. L1Pg0Dyn uses the probability-only cost; L1PgDyn adds the structural (FD-derived) factor. 
     Matches "MB" / "MB-Struct" in the paper
 
-    Every method's F1 and runtime are stored per (class, trial, gamma) and
-    written to HDF5 at full trial-level resolution.
+    Every method's F1 and runtime are stored per (class, trial, gamma) and written to HDF5 at full trial-level resolution.
 """
 
 include("../WFD/WFD.jl")
@@ -170,11 +167,11 @@ for (ci, c) in enumerate(targets)
 
         edge_weight_fix  = lfd_paper_weights(G, y_pred, EPS_FIXED)
         our_prob_weights = lfd_our_prob_weights(G, y_prob, EPS_FIXED)
-        wij_weights      = weights_instead_of_jaccard(G, x_FD)
+        g_weights        = fd_min_weights(G, x_FD)
 
         transport_costs_orig = beta_costs(G, our_prob_weights, BETA_FIXED)
-        jac_factor            = jaccard_only_costs(G, wij_weights, ALPHA_FIXED, MU_FIXED)
-        transport_costs_geom  = multiply_weights(transport_costs_orig, jac_factor)
+        structural_costs      = structural_only_costs(G, g_weights, ALPHA_FIXED, MU_FIXED)
+        transport_costs_geom  = multiply_weights(transport_costs_orig, structural_costs)
 
         for (gi, gamma) in enumerate(GAMMA_VALS)
 
