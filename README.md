@@ -58,9 +58,9 @@ done
 The other six are too big to store in git. Download `attributes.txt` yourself and drop it into the matching `data/real_world/<dataset_name>/` folder:
 
 - **Pubmed, Coauthor CS, Coauthor Physics** — from the supplementary material of Back de Luca et al. [3]
-- **Deezer Europe** — https://snap.stanford.edu/data/feather-deezer-social.html
-- **GitHub Social** — https://snap.stanford.edu/data/github-social.html
-- **OGBN-arxiv** — https://ogb.stanford.edu/docs/nodeprop/
+- **Deezer Europe** — https://snap.stanford.edu/data/feather-deezer-social.html (needs converting)
+- **GitHub Social** — https://snap.stanford.edu/data/github-social.html (needs converting)
+- **OGBN-arxiv** — https://ogb.stanford.edu/docs/nodeprop/ (needs converting)
 
 ## References
 
